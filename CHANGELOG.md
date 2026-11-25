@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 ### Added
+- The data layer for the climate counterfactual baseline. `data.window_years` turns a window
+  such as `1985-1995` into its history years, and refuses windows outside `HISTORY_YEARS`.
+  `ClimateData.counterfactual_path` gives the gridded files' paths beside `historical`, never
+  inside it. `ClimateData.reference_window_path` and `link_reference_window` give the
+  `reference_window/<1985_1995>/` view of them as relative links, and refuse to replace
+  anything. `counterfactual_aggregates_root` gives the aggregates' root.
+  `PopulationModelData` loads `lsae_1579` (aggregation only: it is not in `HIERARCHY_MAP`) and
+  takes `gbd_inputs=` to read hierarchy files staged outside the population model.
+  (CLIMATE-46)
 - A weight-table pipeline for temperature person-days, alongside production's
   `temperature_person_days`. `special weight_table` builds, per block and year, a table of
   (location, 0.1° climate cell, population) on the global grid; `special history_person_days`
