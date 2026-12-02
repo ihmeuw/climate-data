@@ -406,6 +406,16 @@ def with_run_mode[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
     )
 
 
+def with_counterfactual_window[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Add the CLIMATE-46 counterfactual window, ``FIRST-LAST`` (inclusive years)."""
+    return click.option(
+        "--window",
+        default=cdc.COUNTERFACTUAL_WINDOW,
+        show_default=True,
+        help="History years the counterfactual averages, as FIRST-LAST (inclusive).",
+    )
+
+
 def resolve_run_mode_root(
     param_name: str, value: str, run_mode: str, *, aggregate: bool = False
 ) -> str:
@@ -440,6 +450,7 @@ __all__ = [
     "with_cmip6_experiment",
     "with_cmip6_source",
     "with_concurrency_limit",
+    "with_counterfactual_window",
     "with_debias_method",
     "with_debugger",
     "with_draw",

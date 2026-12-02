@@ -503,3 +503,12 @@ LSAE_HIERARCHIES = ["lsae_1209", "lsae_1285", "lsae_1578", "lsae_1579"]
 COUNTERFACTUAL_WINDOW = "1985-1995"
 # Gridded counterfactual products: annual measures, and monthly and daily variables.
 COUNTERFACTUAL_PRODUCTS = ["annual", "monthly", "daily"]
+# Thresholds of production's other `days_over_<N>C` annual measures. Only 30C is built by
+# `generate scenario_annual` today (TEMP_THRESHOLDS was cut to [30] in Dec 2024); the
+# others' yearly layers are older files, still in annual/raw/historical/.
+COUNTERFACTUAL_DAYS_OVER_THRESHOLDS = [24, 25, 26, 27, 28, 29, 31, 32]
+# The annual measures the counterfactual covers: the aggregation measures, then the other
+# thresholds, as built on 10Nov2026.
+COUNTERFACTUAL_ANNUAL_MEASURES = list(AGGREGATION_MEASURES)
+for _threshold in COUNTERFACTUAL_DAYS_OVER_THRESHOLDS:
+    COUNTERFACTUAL_ANNUAL_MEASURES.append(f"days_over_{_threshold}C")

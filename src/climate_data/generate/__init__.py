@@ -1,3 +1,7 @@
+from climate_data.generate.counterfactual import (
+    counterfactual_annual,
+    counterfactual_annual_task,
+)
 from climate_data.generate.draws import (
     compile_gcm_task,
     draws,
@@ -29,6 +33,7 @@ RUNNERS = {
     "scenario_daily": generate_scenario_daily,
     "scenario_annual": generate_scenario_annual,
     "draws": draws,
+    "counterfactual_annual": counterfactual_annual,
 }
 
 TASK_RUNNERS = {
@@ -38,4 +43,5 @@ TASK_RUNNERS = {
     "scenario_daily": generate_scenario_daily_task,
     "scenario_annual": generate_scenario_annual_task,
     "compile_gcm": compile_gcm_task,
+    "counterfactual_annual": counterfactual_annual_task,
 }

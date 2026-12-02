@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   `PopulationModelData` loads `lsae_1579` (aggregation only: it is not in `HIERARCHY_MAP`) and
   takes `gbd_inputs=` to read hierarchy files staged outside the population model.
   (CLIMATE-46)
+- `generate counterfactual_annual` writes the counterfactual baseline's annual layers: for
+  each of 18 measures (the 10 aggregation measures and the other 8 `days_over_<N>C`
+  thresholds), the mean of the window's yearly layers, NaN where any year is NaN. A scaled
+  int16 source keeps its encoding; counts and suitability become float32. `--window`
+  defaults to `1985-1995`. `--days-over-from-daily` names years whose `days_over` layers are
+  computed from the daily `mean_temperature` instead of read (empty by default), with the
+  same transform `scenario_annual` uses, now `scenario_annual.days_over_transform`.
+  `--output-dir` has no default, and nothing is replaced. (CLIMATE-46)
 - A weight-table pipeline for temperature person-days, alongside production's
   `temperature_person_days`. `special weight_table` builds, per block and year, a table of
   (location, 0.1° climate cell, population) on the global grid; `special history_person_days`
