@@ -512,3 +512,15 @@ COUNTERFACTUAL_DAYS_OVER_THRESHOLDS = [24, 25, 26, 27, 28, 29, 31, 32]
 COUNTERFACTUAL_ANNUAL_MEASURES = list(AGGREGATION_MEASURES)
 for _threshold in COUNTERFACTUAL_DAYS_OVER_THRESHOLDS:
     COUNTERFACTUAL_ANNUAL_MEASURES.append(f"days_over_{_threshold}C")
+# The daily history variables the counterfactual's daily and monthly products cover.
+COUNTERFACTUAL_DAILY_VARIABLES = [
+    "mean_temperature",
+    "max_temperature",
+    "min_temperature",
+    "total_precipitation",
+    "relative_humidity",
+    "wind_speed",
+    "sea_surface_temperature",
+]
+# Written as float32: production's 0.1 mm int16 step is coarse for an 11-year mean.
+COUNTERFACTUAL_FLOAT32_VARIABLES = ["total_precipitation"]

@@ -22,6 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   computed from the daily `mean_temperature` instead of read (empty by default), with the
   same transform `scenario_annual` uses, now `scenario_annual.days_over_transform`.
   `--output-dir` has no default, and nothing is replaced. (CLIMATE-46)
+- `generate counterfactual_daily` writes the counterfactual baseline's daily and monthly
+  products for the 7 daily history variables. Daily: a 365-day calendar, each day the window
+  mean of that calendar day, with Feb 29 folded into Feb 28. Monthly: the window mean of
+  each year's calendar-month means, as `generate historical_reference` builds them. A NaN
+  input day makes its slot NaN. `total_precipitation` is written as float32; the others
+  keep their scaled int16 encoding. It checks every year is on one grid with every day
+  present, and replaces nothing. (CLIMATE-46)
 - A weight-table pipeline for temperature person-days, alongside production's
   `temperature_person_days`. `special weight_table` builds, per block and year, a table of
   (location, 0.1° climate cell, population) on the global grid; `special history_person_days`
