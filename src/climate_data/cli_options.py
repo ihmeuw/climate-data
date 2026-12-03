@@ -416,6 +416,32 @@ def with_counterfactual_window[**P, T]() -> Callable[[Callable[P, T]], Callable[
     )
 
 
+def with_counterfactual_output_dir[**P, T]() -> Callable[
+    [Callable[P, T]], Callable[P, T]
+]:
+    """Add a required ``--output-dir`` for the CLIMATE-46 counterfactual steps (no default)."""
+    return click.option(
+        "--output-dir",
+        "-o",
+        type=click.Path(exists=True, file_okay=False, dir_okay=True),
+        required=True,
+        help="Model root to write the counterfactual under. No default, by design.",
+    )
+
+
+def with_gbd_inputs_dir[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Add ``--gbd-inputs-dir``, overriding where hierarchy and shapes files are read from."""
+    return click.option(
+        "--gbd-inputs-dir",
+        type=click.Path(exists=True, file_okay=False, dir_okay=True),
+        default=None,
+        help=(
+            "Directory holding hierarchy_<set>.parquet and the shapes, instead of the "
+            "population model's admin-inputs/raking/gbd-inputs (e.g. lsae_1579's staged files)."
+        ),
+    )
+
+
 def resolve_run_mode_root(
     param_name: str, value: str, run_mode: str, *, aggregate: bool = False
 ) -> str:
@@ -450,6 +476,7 @@ __all__ = [
     "with_cmip6_experiment",
     "with_cmip6_source",
     "with_concurrency_limit",
+    "with_counterfactual_output_dir",
     "with_counterfactual_window",
     "with_debias_method",
     "with_debugger",
@@ -459,6 +486,7 @@ __all__ = [
     "with_eps_floor",
     "with_era5_dataset",
     "with_era5_variable",
+    "with_gbd_inputs_dir",
     "with_gcm_member",
     "with_hierarchy",
     "with_input_directory",

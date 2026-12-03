@@ -252,21 +252,11 @@ def with_days_over_from_daily[**P, T]() -> Callable[[Callable[P, T]], Callable[P
     )
 
 
-def with_required_output_dir[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
-    return click.option(
-        "--output-dir",
-        "-o",
-        type=click.Path(exists=True, file_okay=False, dir_okay=True),
-        required=True,
-        help="Model root to write the counterfactual under. No default, by design.",
-    )
-
-
 @click.command()
 @clio.with_target_variable(cdc.COUNTERFACTUAL_ANNUAL_MEASURES)
 @clio.with_counterfactual_window()
 @clio.with_input_directory("climate-data", cdc.MODEL_ROOT)
-@with_required_output_dir()
+@clio.with_counterfactual_output_dir()
 @with_days_over_from_daily()
 def counterfactual_annual_task(
     target_variable: str,
@@ -307,7 +297,7 @@ def counterfactual_annual_jobs(
 @clio.with_target_variable(cdc.COUNTERFACTUAL_ANNUAL_MEASURES, allow_all=True)
 @clio.with_counterfactual_window()
 @clio.with_input_directory("climate-data", cdc.MODEL_ROOT)
-@with_required_output_dir()
+@clio.with_counterfactual_output_dir()
 @with_days_over_from_daily()
 @clio.with_queue()
 @clio.with_dry_run()
@@ -602,7 +592,7 @@ def counterfactual_daily_main(
 @clio.with_target_variable(cdc.COUNTERFACTUAL_DAILY_VARIABLES)
 @clio.with_counterfactual_window()
 @clio.with_input_directory("climate-data", cdc.MODEL_ROOT)
-@with_required_output_dir()
+@clio.with_counterfactual_output_dir()
 def counterfactual_daily_task(
     target_variable: str,
     window: str,
@@ -644,7 +634,7 @@ def counterfactual_daily_jobs(
 @clio.with_target_variable(cdc.COUNTERFACTUAL_DAILY_VARIABLES, allow_all=True)
 @clio.with_counterfactual_window()
 @clio.with_input_directory("climate-data", cdc.MODEL_ROOT)
-@with_required_output_dir()
+@clio.with_counterfactual_output_dir()
 @clio.with_queue()
 @clio.with_dry_run()
 def counterfactual_daily(

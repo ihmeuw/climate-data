@@ -207,6 +207,33 @@ class PopulationModelData:
             raise ValueError(msg)
         return out
 
+    def load_gbd_input_shapes(self, hierarchy: str) -> gpd.GeoDataFrame:
+        """Load a location set's shapes from ``gbd_inputs`` (CLIMATE-46).
+
+        GBD sets read ``shapes_<h>.parquet`` and LSAE sets ``shapes_<h>_a2.parquet``, both
+        from ``gbd_inputs``, which ``--gbd-inputs-dir`` can override. Unlike
+        ``load_raking_shapes``, GBD shapes do not come from the raking directory itself: the
+        ``gbd-inputs`` copy of ``shapes_gbd_2025`` has polygons for the full GBD 2025
+        most-detailed set (982 on 02Dec2026, against 928 in the raking directory).
+        """
+        if hierarchy in cdc.GBD_HIERARCHIES:
+            path = self.gbd_inputs / f"shapes_{hierarchy}.parquet"
+        elif hierarchy in cdc.LSAE_HIERARCHIES:
+            path = self.gbd_inputs / f"shapes_{hierarchy}_a2.parquet"
+        else:
+            msg = f"Unknown location set: {hierarchy}"
+            raise ValueError(msg)
+        return gpd.read_parquet(path)
+
+    def load_raw_hierarchy(self, hierarchy: str) -> pd.DataFrame:
+        """Load ``hierarchy_<h>.parquet`` from ``gbd_inputs`` as stored (CLIMATE-46).
+
+        ``load_subset_hierarchy`` drops the children of the UK UTLA regions, the India
+        urban/rural states and New Zealand's Maori split, as the population model's raking
+        does. This keeps them: the counterfactual reports every most-detailed location.
+        """
+        return pd.read_parquet(self.gbd_inputs / f"hierarchy_{hierarchy}.parquet")
+
     def load_raking_populations(self, hierarchy: str) -> pd.DataFrame:
         path = self.raking_data / f"population_{hierarchy}.parquet"
         return pd.read_parquet(path)

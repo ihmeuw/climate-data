@@ -524,3 +524,5 @@ COUNTERFACTUAL_DAILY_VARIABLES = [
 ]
 # Written as float32: production's 0.1 mm int16 step is coarse for an 11-year mean.
 COUNTERFACTUAL_FLOAT32_VARIABLES = ["total_precipitation"]
+# Location sets the counterfactual is aggregated to.
+COUNTERFACTUAL_LOCATION_SETS = ["lsae_1579", "gbd_2025"]

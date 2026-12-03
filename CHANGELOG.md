@@ -29,6 +29,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   input day makes its slot NaN. `total_precipitation` is written as float32; the others
   keep their scaled int16 encoding. It checks every year is on one grid with every day
   present, and replaces nothing. (CLIMATE-46)
+- `aggregate counterfactual_area` writes area-weighted means of the 18 annual counterfactual
+  measures for `lsae_1579` admin2 units or `gbd_2025` most-detailed locations: 0.01°
+  subcells weighted by cos(latitude), polygons made valid and clipped to ±180°, a unit
+  overwritten or too small rasterised again on its own, then a point fallback, and a
+  location with no polygon given its nearest ancestor's value. Long-format parquet and CSV
+  plus a stats CSV, under `results/counterfactual-aggregates/<window>/<set>/area/`.
+  `--gbd-inputs-dir` reads the hierarchy and shapes from somewhere other than the population
+  model's `gbd-inputs`. `PopulationModelData` gains `load_raw_hierarchy` (no raking drops)
+  and `load_gbd_input_shapes`. `cli_options` gains `with_counterfactual_output_dir` and
+  `with_gbd_inputs_dir`. (CLIMATE-46)
 - A weight-table pipeline for temperature person-days, alongside production's
   `temperature_person_days`. `special weight_table` builds, per block and year, a table of
   (location, 0.1° climate cell, population) on the global grid; `special history_person_days`
