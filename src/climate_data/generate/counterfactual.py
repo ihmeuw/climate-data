@@ -665,7 +665,7 @@ def counterfactual_daily(
         task_resources={
             "queue": queue,
             "cores": 1,
-            "memory": "60G",
+            "memory": "150G",
             "runtime": "90m",
             "project": "proj_rapidresponse",
         },
