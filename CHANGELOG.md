@@ -39,6 +39,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   model's `gbd-inputs`. `PopulationModelData` gains `load_raw_hierarchy` (no raking drops)
   and `load_gbd_input_shapes`. `cli_options` gains `with_counterfactual_output_dir` and
   `with_gbd_inputs_dir`. (CLIMATE-46)
+- `aggregate counterfactual_population` writes population-weighted means of the 18 annual
+  counterfactual measures for `lsae_1579` admin2 units, weighted by the 2020 population
+  through the CLIMATE-45 weight table (each 100 m pixel in the 0.1° cell holding its
+  centre). A unit with no populated pixel gets NaN (`no population`). Long-format parquet
+  and CSV plus the weight table, under
+  `results/counterfactual-aggregates/<window>/lsae_1579/population/`. `gbd_2025` waits for
+  GBD 2025 raked population. (CLIMATE-46)
 - A weight-table pipeline for temperature person-days, alongside production's
   `temperature_person_days`. `special weight_table` builds, per block and year, a table of
   (location, 0.1° climate cell, population) on the global grid; `special history_person_days`

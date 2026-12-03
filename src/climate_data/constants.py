@@ -526,3 +526,9 @@ COUNTERFACTUAL_DAILY_VARIABLES = [
 COUNTERFACTUAL_FLOAT32_VARIABLES = ["total_precipitation"]
 # Location sets the counterfactual is aggregated to.
 COUNTERFACTUAL_LOCATION_SETS = ["lsae_1579", "gbd_2025"]
+# Population-weighted: lsae_1579 only for now (billg, 03Dec2026). gbd_2025 waits for GBD 2025
+# raked population, and the weight table reads GBD shapes from the raking directory, not the
+# gbd-inputs set the area step uses.
+COUNTERFACTUAL_POPULATION_LOCATION_SETS = ["lsae_1579"]
+# The population year the counterfactual is weighted with (its first quarter).
+COUNTERFACTUAL_POPULATION_YEAR = 2020
