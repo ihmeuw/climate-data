@@ -37,15 +37,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   plus a stats CSV, under `results/counterfactual-aggregates/<window>/<set>/area/`.
   `--gbd-inputs-dir` reads the hierarchy and shapes from somewhere other than the population
   model's `gbd-inputs`. `PopulationModelData` gains `load_raw_hierarchy` (no raking drops)
-  and `load_gbd_input_shapes`. `cli_options` gains `with_counterfactual_output_dir` and
-  `with_gbd_inputs_dir`. (CLIMATE-46)
+  and `load_gbd_input_shapes`. `cli_options` gains `with_counterfactual_output_dir`,
+  `with_days_over_from_daily` and `with_gbd_inputs_dir`. A location with no cell holding a
+  value, including one whose polygon is empty, keeps a row per measure with method
+  `no data`. The outputs are written atomically, the parquet last, and the runner counts a
+  set as built only when all three exist. (CLIMATE-46)
 - `aggregate counterfactual_population` writes population-weighted means of the 18 annual
   counterfactual measures for `lsae_1579` admin2 units, weighted by the 2020 population
   through the CLIMATE-45 weight table (each 100 m pixel in the 0.1° cell holding its
-  centre). A unit with no populated pixel gets NaN (`no population`). Long-format parquet
-  and CSV plus the weight table, under
-  `results/counterfactual-aggregates/<window>/lsae_1579/population/`. `gbd_2025` waits for
-  GBD 2025 raked population. (CLIMATE-46)
+  centre). A unit with no populated pixel gets NaN (`no population`), and a populated unit
+  with no climate value gets NaN (`no data`). Long-format parquet and CSV plus the weight
+  table, under `results/counterfactual-aggregates/<window>/lsae_1579/population/`, written
+  atomically with the parquet last. `gbd_2025` waits for GBD 2025 raked population.
+  (CLIMATE-46)
 - A weight-table pipeline for temperature person-days, alongside production's
   `temperature_person_days`. `special weight_table` builds, per block and year, a table of
   (location, 0.1° climate cell, population) on the global grid; `special history_person_days`
@@ -59,7 +63,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   hierarchy for the compile step. (CLIMATE-45, CLIMATE-48)
 - `data.save_parquet` and `data.save_xarray` take `atomic=True`: the data go to `<name>.tmp`
   and are renamed onto the target only once written, so a failed write leaves no partial
-  file. The default is unchanged. (CLIMATE-45)
+  file. The default is unchanged. (CLIMATE-45) `save_parquet` also takes `index=`, and
+  `data.save_csv` writes a CSV the same way. (CLIMATE-46)
 - The `lsae_1578` hierarchy, which supersedes `lsae_1285` (2026-08-11: Tamarugal, 95635,
   re-parented from De Valparaíso to De Tarapacá in Chile). It loads the 1578 a2 shapes; their
   only material change, three Manu'a polygons in American Samoa, was measured at zero population

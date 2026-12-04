@@ -68,8 +68,9 @@ class PopulationModelData:
             Directory holding the ``hierarchy_<h>.parquet`` files and the LSAE
             ``shapes_<h>_a2.parquet`` files. ``None`` (the default) means the population
             model's own ``admin-inputs/raking/gbd-inputs``. Set it to read hierarchy files
-            staged elsewhere, as ``lsae_1579``'s are for CLIMATE-46. GBD shapes and
-            populations are always read from the raking directory itself.
+            staged elsewhere, as ``lsae_1579``'s are for CLIMATE-46. ``load_gbd_input_shapes``
+            reads GBD shapes from it too; ``load_raking_shapes`` and the populations always
+            read the raking directory itself.
         """
         self._root = Path(root)
         self._gbd_inputs = None if gbd_inputs is None else Path(gbd_inputs)
@@ -1431,6 +1432,7 @@ def save_parquet(
     output_path: str | Path,
     *,
     atomic: bool = False,
+    index: bool | None = None,
 ) -> None:
     """Save a pandas DataFrame to a file with standard parameters.
 
@@ -1443,10 +1445,40 @@ def save_parquet(
     atomic
         If True, write to a temporary file and rename it onto `output_path`, so the
         target exists only once it is complete. See `_write_file`.
+    index
+        Passed to `DataFrame.to_parquet`. ``None`` (the default) is pandas' own default.
     """
 
     def write(path: Path) -> None:
-        df.to_parquet(path)
+        df.to_parquet(path, index=index)
+
+    _write_file(output_path, write, atomic=atomic)
+
+
+def save_csv(
+    df: pd.DataFrame,
+    output_path: str | Path,
+    *,
+    atomic: bool = False,
+    index: bool = True,
+) -> None:
+    """Save a pandas DataFrame to a CSV file.
+
+    Parameters
+    ----------
+    df
+        The DataFrame to save.
+    output_path
+        The path to save the DataFrame to.
+    atomic
+        If True, write to a temporary file and rename it onto `output_path`, so the
+        target exists only once it is complete. See `_write_file`.
+    index
+        Passed to `DataFrame.to_csv`.
+    """
+
+    def write(path: Path) -> None:
+        df.to_csv(path, index=index)
 
     _write_file(output_path, write, atomic=atomic)
 

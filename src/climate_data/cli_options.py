@@ -429,6 +429,18 @@ def with_counterfactual_output_dir[**P, T]() -> Callable[
     )
 
 
+def with_days_over_from_daily[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Add CLIMATE-46's ``--days-over-from-daily``: years whose days_over layers are recomputed."""
+    return click.option(
+        "--days-over-from-daily",
+        default="",
+        help=(
+            "Years (FIRST-LAST) whose days_over_<N>C layer is computed from the daily "
+            "mean_temperature instead of read. Only days_over measures use it. Empty by default."
+        ),
+    )
+
+
 def with_gbd_inputs_dir[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
     """Add ``--gbd-inputs-dir``, overriding where hierarchy and shapes files are read from."""
     return click.option(

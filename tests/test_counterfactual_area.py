@@ -487,3 +487,97 @@ def test_the_runner_skips_a_location_set_already_built(roots: dict[str, Path]) -
 
     assert to_run == []
     assert complete == ["gbd_2025"]
+
+
+# --- cold-review fixes (03Dec2026) ---------------------------------------------------
+
+
+def rewrite_grid(roots: dict[str, Path], measure: str, values: np.ndarray) -> None:
+    path = ClimateData(roots["climate"], read_only=True).counterfactual_path(
+        "annual", measure, WINDOW
+    )
+    path.unlink()
+    write_grid(roots["climate"], measure, values)
+
+
+def test_a_location_with_no_data_keeps_a_row_per_measure(
+    roots: dict[str, Path],
+) -> None:
+    with_nan = grid_values()
+    with_nan[2, 4] = np.nan  # COAST's only cell
+    rewrite_grid(roots, "mean_temperature", with_nan)
+
+    result = run(roots)
+
+    assert len(result) == 6 * len(MEASURES)
+    assert result.measure.notna().all()
+    coast = row(result, COAST)
+    assert np.isnan(coast["value"])
+    assert coast["data_coverage"] == 0.0
+    assert coast["method"] == "no data"
+    assert coast["source_location_id"] == COAST
+    assert row(result, COAST, "days_over_30C")["value"] == pytest.approx(
+        grid_values(100.0)[2, 4]
+    )
+
+
+def test_a_target_whose_parent_has_no_data_keeps_its_rows(
+    roots: dict[str, Path],
+) -> None:
+    with_nan = grid_values()
+    with_nan[3, 2] = np.nan  # PARENT's two cells
+    with_nan[3, 3] = np.nan
+    rewrite_grid(roots, "mean_temperature", with_nan)
+
+    result = run(roots)
+
+    no_shape = row(result, NO_SHAPE)
+    assert np.isnan(no_shape["value"])
+    assert no_shape["method"] == "no data"
+    assert no_shape["source_location_id"] == PARENT
+    assert row(result, NO_SHAPE, "days_over_30C")["method"] == "parent value"
+
+
+def test_an_empty_polygon_gets_no_data_rows(roots: dict[str, Path]) -> None:
+    shapes = gbd_shapes()
+    shapes.loc[shapes.location_id == TINY, "geometry"] = Polygon()
+    shapes.to_parquet(roots["gbd_inputs"] / "shapes_gbd_2025.parquet")
+
+    result = run(roots)
+
+    for measure in MEASURES:
+        tiny = row(result, TINY, measure)
+        assert np.isnan(tiny["value"])
+        assert tiny["method"] == "no data"
+    assert row(result, WHOLE)["method"] == "subcell"
+
+
+def test_a_failed_write_leaves_no_parquet(
+    roots: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        msg = "disk full"
+        raise OSError(msg)
+
+    monkeypatch.setattr(pd.DataFrame, "to_csv", fail)
+
+    with pytest.raises(OSError, match="disk full"):
+        run(roots)
+
+    paths = counterfactual.area_output_paths(roots["out"], "gbd_2025", WINDOW)
+    assert not paths["parquet"].exists()
+    assert list(paths["parquet"].parent.glob("*.tmp")) == []
+
+
+def test_the_runner_reruns_a_location_set_missing_an_output(
+    roots: dict[str, Path],
+) -> None:
+    run(roots)
+    counterfactual.area_output_paths(roots["out"], "gbd_2025", WINDOW)["csv"].unlink()
+
+    to_run, complete = counterfactual.counterfactual_area_jobs(
+        ["gbd_2025"], WINDOW, roots["out"]
+    )
+
+    assert to_run == ["gbd_2025"]
+    assert complete == []

@@ -25,7 +25,6 @@ never replace an existing file. The history root is only read.
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -103,6 +102,11 @@ def counterfactual_annual_encoding(source_encoding: dict[str, Any]) -> dict[str,
     A source with a ``scale_factor`` keeps its scaled int16 encoding: its mean has the same
     precision as one year. Any other source (day counts, suitability) is written as
     float32, because an int16 mean would round away the fraction.
+
+    So the annual ``total_precipitation`` mean is stored in the history's own 10 mm steps
+    (``scale_factor`` 10), as the 10Nov2026 sandbox stored it. The daily product writes
+    precipitation as float32 instead (``COUNTERFACTUAL_FLOAT32_VARIABLES``), because its
+    0.1 mm int16 step is coarse for the 11-year mean of one day's precipitation.
     """
     if source_encoding.get("scale_factor") is not None:
         return {
@@ -241,23 +245,12 @@ def counterfactual_annual_main(
     return out_path
 
 
-def with_days_over_from_daily[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
-    return click.option(
-        "--days-over-from-daily",
-        default="",
-        help=(
-            "Years (FIRST-LAST) whose days_over_<N>C layer is computed from the daily "
-            "mean_temperature instead of read. Only days_over measures use it. Empty by default."
-        ),
-    )
-
-
 @click.command()
 @clio.with_target_variable(cdc.COUNTERFACTUAL_ANNUAL_MEASURES)
 @clio.with_counterfactual_window()
 @clio.with_input_directory("climate-data", cdc.MODEL_ROOT)
 @clio.with_counterfactual_output_dir()
-@with_days_over_from_daily()
+@clio.with_days_over_from_daily()
 def counterfactual_annual_task(
     target_variable: str,
     window: str,
@@ -298,7 +291,7 @@ def counterfactual_annual_jobs(
 @clio.with_counterfactual_window()
 @clio.with_input_directory("climate-data", cdc.MODEL_ROOT)
 @clio.with_counterfactual_output_dir()
-@with_days_over_from_daily()
+@clio.with_days_over_from_daily()
 @clio.with_queue()
 @clio.with_dry_run()
 def counterfactual_annual(

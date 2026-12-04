@@ -406,3 +406,59 @@ def test_the_runner_skips_a_location_set_already_built(
 
     assert to_run == []
     assert complete == ["lsae_1579"]
+
+
+# --- cold-review fixes (03Dec2026) ---------------------------------------------------
+
+
+def test_a_populated_target_with_no_climate_data_is_labelled_no_data(
+    roots: dict[str, Path], calls: Calls
+) -> None:
+    with_nan = grid_values()
+    with_nan[500, 3000] = np.nan  # SINGLE's only cell
+    path = ClimateData(roots["climate"], read_only=True).counterfactual_path(
+        "annual", "mean_temperature", WINDOW
+    )
+    path.unlink()
+    write_grid(roots["climate"], "mean_temperature", with_nan)
+
+    result = pd.read_parquet(run(roots)["parquet"])
+
+    single = row(result, SINGLE)
+    assert np.isnan(single.value)
+    assert single.population == pytest.approx(50.0)
+    assert single.method == "no data"
+    assert row(result, SINGLE, "days_over_30C").method == "population"
+
+
+def test_a_failed_write_leaves_no_parquet(
+    roots: dict[str, Path], calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        msg = "disk full"
+        raise OSError(msg)
+
+    monkeypatch.setattr(pd.DataFrame, "to_csv", fail)
+
+    with pytest.raises(OSError, match="disk full"):
+        run(roots)
+
+    paths = counterfactual.population_output_paths(roots["out"], "lsae_1579", WINDOW)
+    assert not paths["parquet"].exists()
+    assert list(paths["parquet"].parent.glob("*.tmp")) == []
+
+
+def test_the_runner_reruns_a_location_set_missing_an_output(
+    roots: dict[str, Path], calls: Calls
+) -> None:
+    run(roots)
+    counterfactual.population_output_paths(roots["out"], "lsae_1579", WINDOW)[
+        "weights"
+    ].unlink()
+
+    to_run, complete = counterfactual.counterfactual_population_jobs(
+        ["lsae_1579"], WINDOW, roots["out"]
+    )
+
+    assert to_run == ["lsae_1579"]
+    assert complete == []

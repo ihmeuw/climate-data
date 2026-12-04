@@ -54,7 +54,13 @@ from affine import Affine
 from climate_data import cli_options as clio
 from climate_data import constants as cdc
 from climate_data.aggregate.utils import clip_to_lon_lat_range
-from climate_data.data import ClimateData, PopulationModelData, window_years
+from climate_data.data import (
+    ClimateData,
+    PopulationModelData,
+    save_csv,
+    save_parquet,
+    window_years,
+)
 from climate_data.jobmon_utils import run_parallel_maybe_dry_run
 from climate_data.special.weight_table import (
     GLOBAL_LATITUDE,
@@ -66,6 +72,7 @@ from climate_data.special.weight_table import (
 RESOLUTION = 0.1
 SUB = 10  # subcells per 0.1° cell edge, so 0.01° subcells
 WEIGHTING = "area (cos latitude), 0.01 deg subcells"
+NO_DATA = "no data"  # method of a row whose location has no cell with a value
 
 
 def target_locations(location_set: str, hierarchy: pd.DataFrame) -> pd.DataFrame:
@@ -239,6 +246,10 @@ def area_weights(
 
     n_invalid = int((~gdf.geometry.is_valid).sum())
     gdf = gdf.assign(geometry=shapely.make_valid(gdf.geometry.to_numpy()))
+    # A polygon that make_valid (or the ±180° clip) leaves empty has no cells; its rows
+    # come out as "no data". Rasterising it would fail on its NaN bounds.
+    n_polygons = len(gdf)
+    gdf = gdf.loc[~gdf.geometry.is_empty]
 
     coarse_t = Affine(RESOLUTION, 0, west, 0, -RESOLUTION, north)
     coarse_ids = rasterio.features.rasterize(
@@ -275,7 +286,7 @@ def area_weights(
     )
     table = pd.concat([table, fallback], ignore_index=True)
     stats = {
-        "n_polygons": len(gdf),
+        "n_polygons": n_polygons,
         "n_invalid_made_valid": n_invalid,
         "n_empty_at_0.1deg_centre": n_missed_coarse,
         "n_empty_at_0.01deg_together": len(empty),
@@ -445,16 +456,24 @@ def counterfactual_area_main(
         stats["n_parent_value"] = len(proxy)
 
     ids = pd.Series(sorted(targets.location_id))
-    out = describe_locations(location_set, hierarchy, ids).merge(
-        result, on="location_id", how="left"
+    base = describe_locations(location_set, hierarchy, ids).merge(
+        pd.DataFrame({"measure": measures}), how="cross"
     )
+    out = base.merge(result, on=["location_id", "measure"], how="left")
+    no_data = out.value.isna()
+    out.loc[no_data, "method"] = NO_DATA
+    out.loc[no_data, "data_coverage"] = 0.0
+    # A no-data row still names where its value would have come from.
+    source = out.location_id.map(proxy).fillna(out.location_id)
+    out["source_location_id"] = out.source_location_id.fillna(source).astype("int64")
     out.insert(0, "window", window)
     out["weighting"] = WEIGHTING
 
     out_paths["parquet"].parent.mkdir(parents=True, exist_ok=True)
-    out.to_parquet(out_paths["parquet"], index=False)
-    out.to_csv(out_paths["csv"], index=False)
-    pd.Series(stats).to_csv(out_paths["stats"], header=["value"])
+    # The parquet goes last: the runner counts a set as built once all three exist.
+    save_csv(out, out_paths["csv"], atomic=True, index=False)
+    save_csv(pd.Series(stats).to_frame("value"), out_paths["stats"], atomic=True)
+    save_parquet(out, out_paths["parquet"], atomic=True, index=False)
     return out_paths
 
 
@@ -536,7 +555,8 @@ def counterfactual_area_jobs(
     to_run = []
     complete = []
     for location_set in location_sets:
-        if area_output_paths(output_dir, location_set, window)["parquet"].exists():
+        paths = area_output_paths(output_dir, location_set, window).values()
+        if all(path.exists() for path in paths):
             complete.append(location_set)
         else:
             to_run.append(location_set)
@@ -667,7 +687,7 @@ def population_weight_table(
     pieces = []
     if workers > 1:
         with mp.get_context("fork").Pool(workers) as pool:
-            pieces = list(pool.imap_unordered(build, blocks))
+            pieces = list(pool.imap(build, blocks))
     else:
         for block_key in blocks:
             pieces.append(build(block_key))
@@ -742,6 +762,7 @@ def counterfactual_population_main(
     )
     out = base.merge(result, on=["location_id", "measure"], how="left")
     out["population"] = population.reindex(out.location_id).to_numpy()
+    out.loc[out.value.isna() & out.population.notna(), "method"] = NO_DATA
     out.loc[out.population.isna(), "method"] = "no population"
     out.insert(0, "window", window)
     run = pm_data.results.resolve().name
@@ -749,9 +770,10 @@ def counterfactual_population_main(
     out["weighting"] = f"population (population-model {run}, {year}q1, 100 m)"
 
     out_paths["parquet"].parent.mkdir(parents=True, exist_ok=True)
-    out.to_parquet(out_paths["parquet"], index=False)
-    out.to_csv(out_paths["csv"], index=False)
-    weights.to_parquet(out_paths["weights"], index=False)
+    # The parquet goes last: the runner counts a set as built once all three exist.
+    save_csv(out, out_paths["csv"], atomic=True, index=False)
+    save_parquet(weights, out_paths["weights"], atomic=True, index=False)
+    save_parquet(out, out_paths["parquet"], atomic=True, index=False)
     return out_paths
 
 
@@ -808,9 +830,8 @@ def counterfactual_population_jobs(
     to_run = []
     complete = []
     for location_set in location_sets:
-        if population_output_paths(output_dir, location_set, window)[
-            "parquet"
-        ].exists():
+        paths = population_output_paths(output_dir, location_set, window).values()
+        if all(path.exists() for path in paths):
             complete.append(location_set)
         else:
             to_run.append(location_set)
