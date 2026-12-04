@@ -26,6 +26,18 @@ from climate_data.jobmon_utils import run_parallel_maybe_dry_run
 TEMP_THRESHOLDS = [30]
 
 
+def days_over_transform(threshold: int) -> utils.Transform:
+    """The annual count of days whose mean temperature is over `threshold` °C.
+
+    The one definition of a `days_over_<N>C` measure. `TRANSFORM_MAP` builds its entries
+    with it, and the CLIMATE-46 counterfactual recomputes shifted yearly layers with it.
+    """
+    return utils.Transform(
+        source_variables=["mean_temperature"],
+        transform_funcs=[utils.count_threshold(threshold), utils.annual_sum],
+    )
+
+
 TRANSFORM_MAP = {
     "mean_temperature": utils.Transform(
         source_variables=["mean_temperature"],
@@ -42,13 +54,7 @@ TRANSFORM_MAP = {
         transform_funcs=[utils.annual_mean],
         encoding_scale=0.01,
     ),
-    **{
-        f"days_over_{temp}C": utils.Transform(
-            source_variables=["mean_temperature"],
-            transform_funcs=[utils.count_threshold(temp), utils.annual_sum],
-        )
-        for temp in TEMP_THRESHOLDS
-    },
+    **{f"days_over_{temp}C": days_over_transform(temp) for temp in TEMP_THRESHOLDS},
     **{
         f"{disease}_suitability": utils.Transform(
             source_variables=["mean_temperature"],

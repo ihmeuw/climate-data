@@ -493,4 +493,42 @@ HIERARCHY_MAP = {
 # GBD pixel hierarchies -- the version axis for the special stage.
 GBD_HIERARCHIES = ["gbd_2021", "gbd_2023", "gbd_2025"]
 # LSAE hierarchies: a2 geometries only, so every location is most detailed.
-LSAE_HIERARCHIES = ["lsae_1209", "lsae_1285", "lsae_1578"]
+# lsae_1579 (aligned to GBD 2025) is loadable for the CLIMATE-46 counterfactual's own
+# aggregation, but it is not in HIERARCHY_MAP: there is no raked population for it under
+# admin-inputs, so the aggregate stage can't run on it.
+LSAE_HIERARCHIES = ["lsae_1209", "lsae_1285", "lsae_1578", "lsae_1579"]
+
+# CLIMATE-46: the climate counterfactual baseline is the mean over a window of history
+# years, written as "<first>-<last>" (inclusive).
+COUNTERFACTUAL_WINDOW = "1985-1995"
+# Gridded counterfactual products: annual measures, and monthly and daily variables.
+COUNTERFACTUAL_PRODUCTS = ["annual", "monthly", "daily"]
+# Thresholds of production's other `days_over_<N>C` annual measures. Only 30C is built by
+# `generate scenario_annual` today (TEMP_THRESHOLDS was cut to [30] in Dec 2024); the
+# others' yearly layers are older files, still in annual/raw/historical/.
+COUNTERFACTUAL_DAYS_OVER_THRESHOLDS = [24, 25, 26, 27, 28, 29, 31, 32]
+# The annual measures the counterfactual covers: the aggregation measures, then the other
+# thresholds, as built on 10Nov2026.
+COUNTERFACTUAL_ANNUAL_MEASURES = list(AGGREGATION_MEASURES)
+for _threshold in COUNTERFACTUAL_DAYS_OVER_THRESHOLDS:
+    COUNTERFACTUAL_ANNUAL_MEASURES.append(f"days_over_{_threshold}C")
+# The daily history variables the counterfactual's daily and monthly products cover.
+COUNTERFACTUAL_DAILY_VARIABLES = [
+    "mean_temperature",
+    "max_temperature",
+    "min_temperature",
+    "total_precipitation",
+    "relative_humidity",
+    "wind_speed",
+    "sea_surface_temperature",
+]
+# Written as float32: production's 0.1 mm int16 step is coarse for an 11-year mean.
+COUNTERFACTUAL_FLOAT32_VARIABLES = ["total_precipitation"]
+# Location sets the counterfactual is aggregated to.
+COUNTERFACTUAL_LOCATION_SETS = ["lsae_1579", "gbd_2025"]
+# Population-weighted: lsae_1579 only for now (billg, 03Dec2026). gbd_2025 waits for GBD 2025
+# raked population, and the weight table reads GBD shapes from the raking directory, not the
+# gbd-inputs set the area step uses.
+COUNTERFACTUAL_POPULATION_LOCATION_SETS = ["lsae_1579"]
+# The population year the counterfactual is weighted with (its first quarter).
+COUNTERFACTUAL_POPULATION_YEAR = 2020

@@ -5,6 +5,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 ### Added
+- The data layer for the climate counterfactual baseline. `data.window_years` turns a window
+  such as `1985-1995` into its history years, and refuses windows outside `HISTORY_YEARS`.
+  `ClimateData.counterfactual_path` gives the gridded files' paths beside `historical`, never
+  inside it. `ClimateData.reference_window_path` and `link_reference_window` give the
+  `reference_window/<1985_1995>/` view of them as relative links, and refuse to replace
+  anything. `counterfactual_aggregates_root` gives the aggregates' root.
+  `PopulationModelData` loads `lsae_1579` (aggregation only: it is not in `HIERARCHY_MAP`) and
+  takes `gbd_inputs=` to read hierarchy files staged outside the population model.
+  (CLIMATE-46)
+- `generate counterfactual_annual` writes the counterfactual baseline's annual layers: for
+  each of 18 measures (the 10 aggregation measures and the other 8 `days_over_<N>C`
+  thresholds), the mean of the window's yearly layers, NaN where any year is NaN. A scaled
+  int16 source keeps its encoding; counts and suitability become float32. `--window`
+  defaults to `1985-1995`. `--days-over-from-daily` names years whose `days_over` layers are
+  computed from the daily `mean_temperature` instead of read (empty by default), with the
+  same transform `scenario_annual` uses, now `scenario_annual.days_over_transform`.
+  `--output-dir` has no default, and nothing is replaced. (CLIMATE-46)
+- `generate counterfactual_daily` writes the counterfactual baseline's daily and monthly
+  products for the 7 daily history variables. Daily: a 365-day calendar, each day the window
+  mean of that calendar day, with Feb 29 folded into Feb 28. Monthly: the window mean of
+  each year's calendar-month means, as `generate historical_reference` builds them. A NaN
+  input day makes its slot NaN. `total_precipitation` is written as float32; the others
+  keep their scaled int16 encoding. It checks every year is on one grid with every day
+  present, and replaces nothing. (CLIMATE-46)
+- `aggregate counterfactual_area` writes area-weighted means of the 18 annual counterfactual
+  measures for `lsae_1579` admin2 units or `gbd_2025` most-detailed locations: 0.01°
+  subcells weighted by cos(latitude), polygons made valid and clipped to ±180°, a unit
+  overwritten or too small rasterised again on its own, then a point fallback, and a
+  location with no polygon given its nearest ancestor's value. Long-format parquet and CSV
+  plus a stats CSV, under `results/counterfactual-aggregates/<window>/<set>/area/`.
+  `--gbd-inputs-dir` reads the hierarchy and shapes from somewhere other than the population
+  model's `gbd-inputs`. `PopulationModelData` gains `load_raw_hierarchy` (no raking drops)
+  and `load_gbd_input_shapes`. `cli_options` gains `with_counterfactual_output_dir`,
+  `with_days_over_from_daily` and `with_gbd_inputs_dir`. A location with no cell holding a
+  value, including one whose polygon is empty, keeps a row per measure with method
+  `no data`. The outputs are written atomically, the parquet last, and the runner counts a
+  set as built only when all three exist. (CLIMATE-46)
+- `aggregate counterfactual_population` writes population-weighted means of the 18 annual
+  counterfactual measures for `lsae_1579` admin2 units, weighted by the 2020 population
+  through the CLIMATE-45 weight table (each 100 m pixel in the 0.1° cell holding its
+  centre). A unit with no populated pixel gets NaN (`no population`), and a populated unit
+  with no climate value gets NaN (`no data`). Long-format parquet and CSV plus the weight
+  table, under `results/counterfactual-aggregates/<window>/lsae_1579/population/`, written
+  atomically with the parquet last. `gbd_2025` waits for GBD 2025 raked population.
+  (CLIMATE-46)
 - A weight-table pipeline for temperature person-days, alongside production's
   `temperature_person_days`. `special weight_table` builds, per block and year, a table of
   (location, 0.1° climate cell, population) on the global grid; `special history_person_days`
@@ -18,7 +63,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   hierarchy for the compile step. (CLIMATE-45, CLIMATE-48)
 - `data.save_parquet` and `data.save_xarray` take `atomic=True`: the data go to `<name>.tmp`
   and are renamed onto the target only once written, so a failed write leaves no partial
-  file. The default is unchanged. (CLIMATE-45)
+  file. The default is unchanged. (CLIMATE-45) `save_parquet` also takes `index=`, and
+  `data.save_csv` writes a CSV the same way. (CLIMATE-46)
 - The `lsae_1578` hierarchy, which supersedes `lsae_1285` (2026-08-11: Tamarugal, 95635,
   re-parented from De Valparaíso to De Tarapacá in Chile). It loads the 1578 a2 shapes; their
   only material change, three Manu'a polygons in American Samoa, was measured at zero population
