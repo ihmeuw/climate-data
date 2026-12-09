@@ -406,6 +406,54 @@ def with_run_mode[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
     )
 
 
+def with_counterfactual_window[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Add the CLIMATE-46 counterfactual window, ``FIRST-LAST`` (inclusive years)."""
+    return click.option(
+        "--window",
+        default=cdc.COUNTERFACTUAL_WINDOW,
+        show_default=True,
+        help="History years the counterfactual averages, as FIRST-LAST (inclusive).",
+    )
+
+
+def with_counterfactual_output_dir[**P, T]() -> Callable[
+    [Callable[P, T]], Callable[P, T]
+]:
+    """Add a required ``--output-dir`` for the CLIMATE-46 counterfactual steps (no default)."""
+    return click.option(
+        "--output-dir",
+        "-o",
+        type=click.Path(exists=True, file_okay=False, dir_okay=True),
+        required=True,
+        help="Model root to write the counterfactual under. No default, by design.",
+    )
+
+
+def with_days_over_from_daily[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Add CLIMATE-46's ``--days-over-from-daily``: years whose days_over layers are recomputed."""
+    return click.option(
+        "--days-over-from-daily",
+        default="",
+        help=(
+            "Years (FIRST-LAST) whose days_over_<N>C layer is computed from the daily "
+            "mean_temperature instead of read. Only days_over measures use it. Empty by default."
+        ),
+    )
+
+
+def with_gbd_inputs_dir[**P, T]() -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Add ``--gbd-inputs-dir``, overriding where hierarchy and shapes files are read from."""
+    return click.option(
+        "--gbd-inputs-dir",
+        type=click.Path(exists=True, file_okay=False, dir_okay=True),
+        default=None,
+        help=(
+            "Directory holding hierarchy_<set>.parquet and the shapes, instead of the "
+            "population model's admin-inputs/raking/gbd-inputs (e.g. lsae_1579's staged files)."
+        ),
+    )
+
+
 def resolve_run_mode_root(
     param_name: str, value: str, run_mode: str, *, aggregate: bool = False
 ) -> str:
@@ -440,6 +488,8 @@ __all__ = [
     "with_cmip6_experiment",
     "with_cmip6_source",
     "with_concurrency_limit",
+    "with_counterfactual_output_dir",
+    "with_counterfactual_window",
     "with_debias_method",
     "with_debugger",
     "with_draw",
@@ -448,6 +498,7 @@ __all__ = [
     "with_eps_floor",
     "with_era5_dataset",
     "with_era5_variable",
+    "with_gbd_inputs_dir",
     "with_gcm_member",
     "with_hierarchy",
     "with_input_directory",

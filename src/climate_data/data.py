@@ -24,6 +24,8 @@ The main classes are:
     read and write access to the data.
 """
 
+import os
+import re
 from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any, cast
@@ -53,6 +55,8 @@ class PopulationModelData:
     def __init__(
         self,
         root: str | Path = cdc.POPULATION_MODEL_ROOT,
+        *,
+        gbd_inputs: str | Path | None = None,
     ) -> None:
         """Initialize the population model data manager.
 
@@ -60,8 +64,16 @@ class PopulationModelData:
         ----------
         root : str | Path
             Path to the population model root directory
+        gbd_inputs : str | Path | None
+            Directory holding the ``hierarchy_<h>.parquet`` files and the LSAE
+            ``shapes_<h>_a2.parquet`` files. ``None`` (the default) means the population
+            model's own ``admin-inputs/raking/gbd-inputs``. Set it to read hierarchy files
+            staged elsewhere, as ``lsae_1579``'s are for CLIMATE-46. ``load_gbd_input_shapes``
+            reads GBD shapes from it too; ``load_raking_shapes`` and the populations always
+            read the raking directory itself.
         """
         self._root = Path(root)
+        self._gbd_inputs = None if gbd_inputs is None else Path(gbd_inputs)
 
     @property
     def root(self) -> Path:
@@ -137,6 +149,13 @@ class PopulationModelData:
         """
         return self.root / "admin-inputs" / "raking"
 
+    @property
+    def gbd_inputs(self) -> Path:
+        """Get the directory holding hierarchy files and LSAE admin2 shapes."""
+        if self._gbd_inputs is not None:
+            return self._gbd_inputs
+        return self.raking_data / "gbd-inputs"
+
     def load_raking_shapes(
         self,
         full_aggregation_hierarchy: str,
@@ -181,15 +200,40 @@ class PopulationModelData:
         elif full_aggregation_hierarchy in cdc.LSAE_HIERARCHIES:
             # This is only a2 geoms, so already most detailed
             shape_path = (
-                self.raking_data
-                / "gbd-inputs"
-                / f"shapes_{full_aggregation_hierarchy}_a2.parquet"
+                self.gbd_inputs / f"shapes_{full_aggregation_hierarchy}_a2.parquet"
             )
             out = gpd.read_parquet(shape_path, bbox=bounds)
         else:
             msg = f"Unknown pixel hierarchy: {full_aggregation_hierarchy}"
             raise ValueError(msg)
         return out
+
+    def load_gbd_input_shapes(self, hierarchy: str) -> gpd.GeoDataFrame:
+        """Load a location set's shapes from ``gbd_inputs`` (CLIMATE-46).
+
+        GBD sets read ``shapes_<h>.parquet`` and LSAE sets ``shapes_<h>_a2.parquet``, both
+        from ``gbd_inputs``, which ``--gbd-inputs-dir`` can override. Unlike
+        ``load_raking_shapes``, GBD shapes do not come from the raking directory itself: the
+        ``gbd-inputs`` copy of ``shapes_gbd_2025`` has polygons for the full GBD 2025
+        most-detailed set (982 on 02Dec2026, against 928 in the raking directory).
+        """
+        if hierarchy in cdc.GBD_HIERARCHIES:
+            path = self.gbd_inputs / f"shapes_{hierarchy}.parquet"
+        elif hierarchy in cdc.LSAE_HIERARCHIES:
+            path = self.gbd_inputs / f"shapes_{hierarchy}_a2.parquet"
+        else:
+            msg = f"Unknown location set: {hierarchy}"
+            raise ValueError(msg)
+        return gpd.read_parquet(path)
+
+    def load_raw_hierarchy(self, hierarchy: str) -> pd.DataFrame:
+        """Load ``hierarchy_<h>.parquet`` from ``gbd_inputs`` as stored (CLIMATE-46).
+
+        ``load_subset_hierarchy`` drops the children of the UK UTLA regions, the India
+        urban/rural states and New Zealand's Maori split, as the population model's raking
+        does. This keeps them: the counterfactual reports every most-detailed location.
+        """
+        return pd.read_parquet(self.gbd_inputs / f"hierarchy_{hierarchy}.parquet")
 
     def load_raking_populations(self, hierarchy: str) -> pd.DataFrame:
         path = self.raking_data / f"population_{hierarchy}.parquet"
@@ -244,7 +288,7 @@ class PopulationModelData:
         if subset_hierarchy not in allowed_hierarchies:
             msg = f"Unknown admin hierarchy: {subset_hierarchy}"
             raise ValueError(msg)
-        path = self.raking_data / "gbd-inputs" / f"hierarchy_{subset_hierarchy}.parquet"
+        path = self.gbd_inputs / f"hierarchy_{subset_hierarchy}.parquet"
         hierarchy_df = pd.read_parquet(path)
         if subset_hierarchy in cdc.GBD_HIERARCHIES:
             # NOTE: parent-drop list authored for gbd_2021/2023, verified against the
@@ -321,6 +365,54 @@ def gcm_member_id(source: str, variant: str) -> str:
     overwriting the last, and the generate stage looked for a name nothing had written.
     """
     return f"{source}_{variant}"
+
+
+_WINDOW_PATTERN = re.compile(r"(\d{4})-(\d{4})")
+
+
+def window_years(window: str) -> list[str]:
+    """The history years a counterfactual window covers, as strings (CLIMATE-46).
+
+    Parameters
+    ----------
+    window
+        ``"<first>-<last>"``, inclusive, e.g. ``"1985-1995"``.
+
+    Returns
+    -------
+    list[str]
+        Every year from first to last, e.g. ``["1985", ..., "1995"]``.
+
+    Raises
+    ------
+    ValueError
+        If the window is malformed, reversed, or reaches outside ``HISTORY_YEARS``.
+    """
+    match = _WINDOW_PATTERN.fullmatch(window)
+    if match is None:
+        msg = f"A window is '<first>-<last>', e.g. '1985-1995'; got {window!r}"
+        raise ValueError(msg)
+    first, last = int(match.group(1)), int(match.group(2))
+    if first > last:
+        msg = f"A window's first year must not be after its last; got {window!r}"
+        raise ValueError(msg)
+    years: list[str] = []
+    for year in range(first, last + 1):
+        years.append(str(year))
+    outside = sorted(set(years) - set(cdc.HISTORY_YEARS))
+    if outside:
+        msg = (
+            f"Window {window!r} reaches outside HISTORY_YEARS "
+            f"({cdc.HISTORY_YEARS[0]}-{cdc.HISTORY_YEARS[-1]}): {outside}"
+        )
+        raise ValueError(msg)
+    return years
+
+
+def window_dir_name(window: str) -> str:
+    """The directory name for a window in layout B: ``"1985-1995"`` -> ``"1985_1995"``."""
+    years = window_years(window)
+    return f"{years[0]}_{years[-1]}"
 
 
 class ClimateData:
@@ -792,6 +884,112 @@ class ClimateData:
         # The rioxarray accessor is untyped, so write_crs erases the Dataset type.
         return cast(xr.Dataset, ds.rio.write_crs("EPSG:4326"))
 
+    ##################
+    # Counterfactual #
+    ##################
+    # CLIMATE-46. Layout A holds the real files beside `historical`, never inside it:
+    # generate/draws.py globs every file in annual/raw/historical/ into the forecast
+    # draws. Layout B (`reference_window/`) is a directory of relative links to them.
+
+    @staticmethod
+    def _check_counterfactual_product(product: str) -> None:
+        if product not in cdc.COUNTERFACTUAL_PRODUCTS:
+            msg = (
+                f"Unknown counterfactual product {product!r}; "
+                f"expected one of {cdc.COUNTERFACTUAL_PRODUCTS}"
+            )
+            raise ValueError(msg)
+
+    def counterfactual_path(self, product: str, name: str, window: str) -> Path:
+        """Get the layout-A path of one gridded counterfactual file.
+
+        Parameters
+        ----------
+        product
+            ``"annual"``, ``"monthly"`` or ``"daily"``.
+        name
+            The annual measure, or the monthly or daily variable.
+        window
+            The window, e.g. ``"1985-1995"``.
+
+        Returns
+        -------
+        Path
+            ``results/<annual|monthly>/raw/counterfactual/<name>/<window>_era5.nc``, or
+            ``results/daily/counterfactual/<name>/<window>.nc``.
+        """
+        self._check_counterfactual_product(product)
+        window_years(window)
+        if product == "daily":
+            return self.daily_results / "counterfactual" / name / f"{window}.nc"
+        return (
+            self.results
+            / product
+            / "raw"
+            / "counterfactual"
+            / name
+            / f"{window}_era5.nc"
+        )
+
+    def reference_window_path(self, product: str, name: str, window: str) -> Path:
+        """Get the layout-B path of one gridded counterfactual file.
+
+        Returns
+        -------
+        Path
+            ``results/reference_window/<window with _>/<product>/<name>.nc``.
+        """
+        self._check_counterfactual_product(product)
+        return (
+            self.results
+            / "reference_window"
+            / window_dir_name(window)
+            / product
+            / f"{name}.nc"
+        )
+
+    def link_reference_window(self, product: str, name: str, window: str) -> Path:
+        """Link a layout-B name to its layout-A file, with a relative link.
+
+        Refuses to replace anything already at the layout-B name, including a broken link.
+
+        Returns
+        -------
+        Path
+            The new link.
+
+        Raises
+        ------
+        ValueError
+            If this ``ClimateData`` is read-only.
+        FileNotFoundError
+            If the layout-A file does not exist.
+        FileExistsError
+            If something already exists at the layout-B name.
+        """
+        if self._read_only:
+            msg = "Cannot link a reference window in read-only data"
+            raise ValueError(msg)
+        source = self.counterfactual_path(product, name, window)
+        if not source.is_file():
+            msg = f"No layout-A file to link to: {source}"
+            raise FileNotFoundError(msg)
+        link = self.reference_window_path(product, name, window)
+        if link.is_symlink() or link.exists():
+            msg = f"Refusing to replace {link}"
+            raise FileExistsError(msg)
+        mkdir(link.parent, exist_ok=True, parents=True)
+        link.symlink_to(os.path.relpath(source, link.parent))
+        return link
+
+    def counterfactual_aggregates_root(self, window: str) -> Path:
+        """Get the root of one window's counterfactual aggregates.
+
+        Below it: ``<location set>/<weighting>/``.
+        """
+        window_years(window)
+        return self.results / "counterfactual-aggregates" / window
+
 
 class ClimateAggregateData:
     """Manages the output data structure for climate aggregates.
@@ -1234,6 +1432,7 @@ def save_parquet(
     output_path: str | Path,
     *,
     atomic: bool = False,
+    index: bool | None = None,
 ) -> None:
     """Save a pandas DataFrame to a file with standard parameters.
 
@@ -1246,10 +1445,40 @@ def save_parquet(
     atomic
         If True, write to a temporary file and rename it onto `output_path`, so the
         target exists only once it is complete. See `_write_file`.
+    index
+        Passed to `DataFrame.to_parquet`. ``None`` (the default) is pandas' own default.
     """
 
     def write(path: Path) -> None:
-        df.to_parquet(path)
+        df.to_parquet(path, index=index)
+
+    _write_file(output_path, write, atomic=atomic)
+
+
+def save_csv(
+    df: pd.DataFrame,
+    output_path: str | Path,
+    *,
+    atomic: bool = False,
+    index: bool = True,
+) -> None:
+    """Save a pandas DataFrame to a CSV file.
+
+    Parameters
+    ----------
+    df
+        The DataFrame to save.
+    output_path
+        The path to save the DataFrame to.
+    atomic
+        If True, write to a temporary file and rename it onto `output_path`, so the
+        target exists only once it is complete. See `_write_file`.
+    index
+        Passed to `DataFrame.to_csv`.
+    """
+
+    def write(path: Path) -> None:
+        df.to_csv(path, index=index)
 
     _write_file(output_path, write, atomic=atomic)
 
